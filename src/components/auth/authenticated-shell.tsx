@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -8,11 +8,13 @@ import { createClient } from "@/lib/supabase/client";
 type AuthenticatedShellProps = {
   email: string;
   displayName: string | null;
+  children: ReactNode;
 };
 
 export function AuthenticatedShell({
   email,
   displayName,
+  children,
 }: AuthenticatedShellProps) {
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
@@ -37,8 +39,8 @@ export function AuthenticatedShell({
   const label = displayName?.trim() || email;
 
   return (
-    <div className="flex min-h-full flex-1 flex-col">
-      <header className="border-b border-zinc-200 bg-white">
+    <div className="flex min-h-full flex-1 flex-col bg-[radial-gradient(ellipse_at_top,_#ecfdf5_0%,_#fafafa_45%,_#f4f4f5_100%)]">
+      <header className="border-b border-zinc-200 bg-white/90 backdrop-blur">
         <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4 px-6 py-4">
           <div className="min-w-0">
             <p className="text-sm font-medium tracking-wide text-emerald-700">
@@ -75,14 +77,7 @@ export function AuthenticatedShell({
           </p>
         )}
 
-        {/* Phase 3: groups dashboard slot */}
-        <section className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-300 bg-white/60 px-6 py-16 text-center">
-          <h2 className="text-lg font-semibold text-zinc-900">Your groups</h2>
-          <p className="mt-2 max-w-sm text-sm text-zinc-500">
-            Create or join a group to start tracking shared expenses. This
-            dashboard lands in Phase 3.
-          </p>
-        </section>
+        {children}
       </main>
     </div>
   );

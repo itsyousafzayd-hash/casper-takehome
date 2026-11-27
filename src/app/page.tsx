@@ -1,7 +1,20 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { AuthForm } from "@/components/auth/auth-form";
 import { AuthenticatedShell } from "@/components/auth/authenticated-shell";
+import {
+  GroupsDashboard,
+  type GroupsDashboardProps,
+} from "@/components/groups/groups-dashboard";
+import type { GroupListItem } from "@/components/groups/groups-list";
 import { createClient } from "@/lib/supabase/server";
+
+type GroupRow = {
+  id: string;
+  name: string;
+  invite_code: string;
+  group_members: { count: number }[] | null;
+};
 
 function HomeFallback() {
   return (
@@ -19,7 +32,34 @@ function HomeFallback() {
   );
 }
 
+async function fetchUserGroups(): Promise<{
+  groups: GroupListItem[];
+  error?: string;
+}> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("groups")
+    .select("id, name, invite_code, group_members(count)")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    return { groups: [], error: error.message };
+  }
+
+  return {
+    groups: ((data ?? []) as GroupRow[]).map((group) => ({
+      id: group.id,
+      name: group.name,
+      invite_code: group.invite_code,
+      memberCount: group.group_members?.[0]?.count ?? 0,
+    })),
+  };
+}
+
 async function HomeContent() {
+  // Supabase auth/session code can touch Date.now(); bind this tree to the request.
+  await connection();
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -31,11 +71,21 @@ async function HomeContent() {
         ? user.user_metadata.display_name
         : null;
 
+    const { groups, error: groupsError } = await fetchUserGroups();
+
+    const dashboardProps: GroupsDashboardProps = {
+      groups,
+      groupsError,
+      defaultDisplayName: displayName ?? "",
+    };
+
     return (
       <AuthenticatedShell
         email={user.email ?? "Unknown user"}
         displayName={displayName}
-      />
+      >
+        <GroupsDashboard {...dashboardProps} />
+      </AuthenticatedShell>
     );
   }
 
