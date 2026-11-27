@@ -1,36 +1,61 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Casper
 
-## Getting Started
+Splitwise-style shared expenses: groups, invite codes, normalized splits, and simplified settlements. Built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, and **Supabase** (Auth + Postgres with RLS).
 
-First, run the development server:
+## Local setup
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. **Install dependencies**
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+   ```bash
+   npm install
+   ```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+2. **Environment**
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+   Copy `.env.example` to `.env.local` and set your Supabase project values:
 
-## Learn More
+   ```bash
+   cp .env.example .env.local
+   ```
 
-To learn more about Next.js, take a look at the following resources:
+   - `NEXT_PUBLIC_SUPABASE_URL` — project URL (Dashboard → Settings → API)
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — anon/public key
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+3. **Database**
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+   Run the project SQL in the Supabase SQL editor (tables `groups`, `group_members`, `expenses`, `expense_splits`, RLS, RPCs `create_group_with_member` / `join_group_by_invite_code`, and table `GRANT`s for `authenticated`).
 
-## Deploy on Vercel
+   For local auth, you may want to disable **Confirm email** under Authentication → Providers → Email.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+4. **Run the app**
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+   ```bash
+   npm run dev
+   ```
+
+   Open [http://localhost:3000](http://localhost:3000). Sign up or sign in, create or join a group, then add expenses on the group page.
+
+5. **Checks (optional)**
+
+   ```bash
+   npm run lint
+   npx tsc --noEmit
+   ```
+
+## Integer-cent money model
+
+All money is stored and computed as **integer cents** (`amount_cents`, `owed_cents`) to avoid floating-point drift.
+
+- UI amounts are entered in dollars; conversion uses `dollarsToCents` / `parseDollarsInput` in `src/lib/money.ts` and `src/types/expenses.ts`.
+- Display uses `formatCents`.
+- Splits live in **`expense_splits`** rows (`expense_id`, `user_id`, `owed_cents`), not JSONB.
+- Equal splits use `splitEquallyCents`; suggested settlements use `simplifyDebts` in `src/lib/debt-simplification.ts`.
+
+## Scripts
+
+| Command        | Description              |
+| -------------- | ------------------------ |
+| `npm run dev`  | Dev server (Turbopack)   |
+| `npm run build`| Production build         |
+| `npm run start`| Start production server  |
+| `npm run lint` | ESLint                   |
