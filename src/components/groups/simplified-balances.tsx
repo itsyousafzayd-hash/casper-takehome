@@ -1,3 +1,8 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { recordSettlement } from "@/app/actions/expenses";
 import { simplifyDebts } from "@/lib/debt-simplification";
 import { formatCents } from "@/types/expenses";
 import type { ExpenseWithSplits, SettlementTransfer } from "@/types/expenses";
@@ -8,6 +13,8 @@ export type RosterMember = {
 };
 
 type SimplifiedBalancesProps = {
+  groupId: string;
+  currentUserId: string;
   expenses: ExpenseWithSplits[];
   members: RosterMember[];
 };
@@ -42,10 +49,102 @@ function computeNetByUser(
   return net;
 }
 
+function SettlementRow({
+  groupId,
+  transfer,
+  members,
+  currentUserId,
+  settlingKey,
+  onSettleStart,
+  onSettleEnd,
+}: {
+  groupId: string;
+  transfer: SettlementTransfer;
+  members: RosterMember[];
+  currentUserId: string;
+  settlingKey: string | null;
+  onSettleStart: (key: string) => void;
+  onSettleEnd: () => void;
+}) {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const rowKey = `${transfer.fromUserId}-${transfer.toUserId}-${transfer.amountCents}`;
+  const canRecord = currentUserId === transfer.fromUserId;
+  const isSettling = settlingKey === rowKey;
+
+  async function handleRecord() {
+    if (isSettling || settlingKey !== null) {
+      return;
+    }
+    setError(null);
+    onSettleStart(rowKey);
+
+    const result = await recordSettlement(
+      groupId,
+      transfer.fromUserId,
+      transfer.toUserId,
+      transfer.amountCents,
+    );
+
+    onSettleEnd();
+
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+
+    router.refresh();
+  }
+
+  return (
+    <li className="rounded-lg border border-emerald-100 bg-emerald-50/60 px-3 py-2 text-sm text-zinc-800">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <p>
+          <span className="font-medium">
+            {displayNameFor(transfer.fromUserId, members)}
+          </span>{" "}
+          pays{" "}
+          <span className="font-semibold text-emerald-800">
+            {formatCents(transfer.amountCents)}
+          </span>{" "}
+          to{" "}
+          <span className="font-medium">
+            {displayNameFor(transfer.toUserId, members)}
+          </span>
+        </p>
+        {canRecord ? (
+          <button
+            type="button"
+            onClick={handleRecord}
+            disabled={isSettling || settlingKey !== null}
+            className="shrink-0 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isSettling ? "Recording…" : "Record payment"}
+          </button>
+        ) : (
+          <span className="text-xs text-zinc-500">
+            {displayNameFor(transfer.fromUserId, members)} can record when they
+            pay.
+          </span>
+        )}
+      </div>
+      {error ? (
+        <p role="alert" className="mt-1 text-xs text-red-700">
+          {error}
+        </p>
+      ) : null}
+    </li>
+  );
+}
+
 export function SimplifiedBalances({
+  groupId,
+  currentUserId,
   expenses,
   members,
 }: SimplifiedBalancesProps) {
+  const [settlingKey, setSettlingKey] = useState<string | null>(null);
+
   const transfers: SettlementTransfer[] =
     expenses.length > 0 ? simplifyDebts(expenses) : [];
 
@@ -54,12 +153,14 @@ export function SimplifiedBalances({
     members.map((m) => m.userId),
   );
 
-  const nets = members
-    .map((member) => ({
-      ...member,
-      netCents: netByUser.get(member.userId) ?? 0,
-    }))
-    .filter((row) => row.netCents !== 0);
+  const nets = members.map((member) => ({
+    ...member,
+    netCents: netByUser.get(member.userId) ?? 0,
+  }));
+
+  const unsettledNets = nets.filter((row) => row.netCents !== 0);
+  const allSettled =
+    expenses.length > 0 && transfers.length === 0 && unsettledNets.length === 0;
 
   return (
     <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
@@ -72,13 +173,13 @@ export function SimplifiedBalances({
 
       {expenses.length === 0 ? (
         <p className="mt-4 text-sm text-zinc-500">
-          Add an expense to see balances.
+          No expenses yet. Everyone is at {formatCents(0)}.
         </p>
       ) : (
         <>
-          {nets.length > 0 && (
+          {unsettledNets.length > 0 ? (
             <ul className="mt-4 space-y-2">
-              {nets.map((row) => (
+              {unsettledNets.map((row) => (
                 <li
                   key={row.userId}
                   className="flex items-center justify-between rounded-lg bg-zinc-50 px-3 py-2 text-sm"
@@ -99,6 +200,10 @@ export function SimplifiedBalances({
                 </li>
               ))}
             </ul>
+          ) : (
+            <p className="mt-4 rounded-lg bg-zinc-50 px-3 py-2 text-sm text-zinc-600">
+              All members are settled at {formatCents(0)}.
+            </p>
           )}
 
           {transfers.length > 0 ? (
@@ -108,28 +213,24 @@ export function SimplifiedBalances({
               </h3>
               <ul className="mt-2 space-y-2">
                 {transfers.map((transfer, index) => (
-                  <li
+                  <SettlementRow
                     key={`${transfer.fromUserId}-${transfer.toUserId}-${index}`}
-                    className="rounded-lg border border-emerald-100 bg-emerald-50/60 px-3 py-2 text-sm text-zinc-800"
-                  >
-                    <span className="font-medium">
-                      {displayNameFor(transfer.fromUserId, members)}
-                    </span>{" "}
-                    pays{" "}
-                    <span className="font-semibold text-emerald-800">
-                      {formatCents(transfer.amountCents)}
-                    </span>{" "}
-                    to{" "}
-                    <span className="font-medium">
-                      {displayNameFor(transfer.toUserId, members)}
-                    </span>
-                  </li>
+                    groupId={groupId}
+                    transfer={transfer}
+                    members={members}
+                    currentUserId={currentUserId}
+                    settlingKey={settlingKey}
+                    onSettleStart={setSettlingKey}
+                    onSettleEnd={() => setSettlingKey(null)}
+                  />
                 ))}
               </ul>
             </div>
-          ) : (
-            <p className="mt-4 text-sm text-zinc-500">Everyone is settled up.</p>
-          )}
+          ) : allSettled ? (
+            <p className="mt-4 text-sm font-medium text-emerald-700">
+              Everyone is settled up ({formatCents(0)} owed).
+            </p>
+          ) : null}
         </>
       )}
     </section>

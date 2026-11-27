@@ -148,8 +148,10 @@ async function GroupWorkspace({ groupId }: PageParams) {
     <div className="min-h-full flex-1 bg-[radial-gradient(ellipse_at_top,_#ecfdf5_0%,_#fafafa_45%,_#f4f4f5_100%)]">
       <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
         <GroupHeader
+          groupId={groupId}
           name={groupRecord.name}
           inviteCode={groupRecord.invite_code}
+          isOwner={groupRecord.created_by === user.id}
         />
 
         <MemberRoster members={members} />
@@ -160,7 +162,12 @@ async function GroupWorkspace({ groupId }: PageParams) {
             currentUserId={user.id}
             members={members}
           />
-          <SimplifiedBalances expenses={expenses} members={members} />
+          <SimplifiedBalances
+            groupId={groupId}
+            currentUserId={user.id}
+            expenses={expenses}
+            members={members}
+          />
         </div>
 
         <ExpenseFeed

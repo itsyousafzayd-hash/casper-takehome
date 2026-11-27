@@ -24,6 +24,9 @@ export function AuthForm() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (loading) {
+      return;
+    }
     setError(null);
     setStatus(null);
     setLoading(true);

@@ -1,13 +1,21 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { DeleteGroupButton } from "@/components/groups/delete-group-button";
 import { InviteCodeButton } from "@/components/groups/invite-code-button";
 
 type GroupHeaderProps = {
+  groupId: string;
   name: string;
   inviteCode: string;
+  isOwner: boolean;
 };
 
-export function GroupHeader({ name, inviteCode }: GroupHeaderProps) {
+export function GroupHeader({
+  groupId,
+  name,
+  inviteCode,
+  isOwner,
+}: GroupHeaderProps) {
   return (
     <div className="space-y-3">
       <Link
@@ -33,6 +41,9 @@ export function GroupHeader({ name, inviteCode }: GroupHeaderProps) {
           </div>
         </div>
       </div>
+      {isOwner ? (
+        <DeleteGroupButton groupId={groupId} groupName={name} />
+      ) : null}
     </div>
   );
 }

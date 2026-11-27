@@ -95,3 +95,47 @@ export async function joinGroupByInviteCode(
   revalidatePath("/");
   return { groupId: group.id };
 }
+
+export async function deleteGroup(groupId: string): Promise<GroupActionResult> {
+  if (!groupId) {
+    return { error: "Group is required." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { error: "You must be signed in to delete a group." };
+  }
+
+  const { data: group, error: fetchError } = await supabase
+    .from("groups")
+    .select("id, created_by")
+    .eq("id", groupId)
+    .maybeSingle();
+
+  if (fetchError) {
+    return { error: fetchError.message };
+  }
+  if (!group) {
+    return { error: "Group not found." };
+  }
+  if (group.created_by !== user.id) {
+    return { error: "Only the group owner can delete this group." };
+  }
+
+  const { error: deleteError } = await supabase
+    .from("groups")
+    .delete()
+    .eq("id", groupId);
+
+  if (deleteError) {
+    return { error: deleteError.message };
+  }
+
+  revalidatePath("/");
+  return {};
+}

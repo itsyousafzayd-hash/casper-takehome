@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createExpense } from "@/app/actions/expenses";
+import { parseDollarsInput } from "@/lib/money";
 import type { SplitType } from "@/types/expenses";
 
 export type ExpenseFormMember = {
@@ -54,6 +55,9 @@ export function AddExpenseForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) {
+      return;
+    }
     setError(null);
     setSuccess(null);
 
@@ -62,8 +66,40 @@ export function AddExpenseForm({
       return;
     }
 
-    setPending(true);
     const form = event.currentTarget;
+    const amountField = form.elements.namedItem(
+      "amount",
+    ) as HTMLInputElement | null;
+    const amountRaw = amountField?.value ?? "";
+    const amountParsed = parseDollarsInput(amountRaw);
+    if (!amountParsed.ok) {
+      setError(amountParsed.error);
+      return;
+    }
+
+    if (splitType === "exact") {
+      let splitSum = 0;
+      for (const member of selectedMembers) {
+        const field = form.elements.namedItem(
+          `exact_cents_${member.userId}`,
+        ) as HTMLInputElement | null;
+        const raw = field?.value ?? "";
+        const splitParsed = parseDollarsInput(raw, { allowZero: true });
+        if (!splitParsed.ok) {
+          setError(`${member.displayName}: ${splitParsed.error}`);
+          return;
+        }
+        splitSum += splitParsed.cents;
+      }
+      if (splitSum !== amountParsed.cents) {
+        setError(
+          `Exact splits must sum to the total amount (${splitSum}¢ vs ${amountParsed.cents}¢).`,
+        );
+        return;
+      }
+    }
+
+    setPending(true);
     const formData = new FormData(form);
     formData.set("group_id", groupId);
     formData.set("split_type", splitType);

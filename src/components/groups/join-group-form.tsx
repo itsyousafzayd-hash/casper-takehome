@@ -18,6 +18,9 @@ export function JoinGroupForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) {
+      return;
+    }
     setError(null);
     setSuccess(null);
     setPending(true);

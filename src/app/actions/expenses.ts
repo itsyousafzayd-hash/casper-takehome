@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { splitEquallyCents } from "@/lib/debt-simplification";
+import { parseDollarsInput } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
-import { dollarsToCents } from "@/types/expenses";
 import type { SplitType } from "@/types/expenses";
 
 export type ExpenseActionResult = { error?: string };
@@ -66,10 +66,11 @@ export async function createExpense(
   }
   const splitType = splitTypeRaw as SplitType;
 
-  const amountCents = dollarsToCents(amountInput);
-  if (amountCents <= 0) {
-    return { error: "Amount must be greater than zero." };
+  const amountParsed = parseDollarsInput(amountInput);
+  if (!amountParsed.ok) {
+    return { error: amountParsed.error };
   }
+  const amountCents = amountParsed.cents;
 
   const supabase = await createClient();
   const {
@@ -138,10 +139,13 @@ export async function createExpense(
       if (!raw) {
         return { error: "Enter an exact split amount for each selected member." };
       }
-      const owedCents = dollarsToCents(raw);
-      if (owedCents < 0) {
-        return { error: "Split amounts cannot be negative." };
+      const owedParsed = parseDollarsInput(raw, { allowZero: true });
+      if (!owedParsed.ok) {
+        return {
+          error: `Invalid split for member: ${owedParsed.error}`,
+        };
       }
+      const owedCents = owedParsed.cents;
       splitRows.push({ user_id: userId, owed_cents: owedCents });
       sumCents += owedCents;
     }
@@ -176,6 +180,93 @@ export async function createExpense(
       owed_cents: row.owed_cents,
     })),
   );
+
+  if (splitsError) {
+    await supabase.from("expenses").delete().eq("id", expense.id);
+    return { error: splitsError.message };
+  }
+
+  revalidatePath(`/groups/${groupId}`);
+  return {};
+}
+
+export async function recordSettlement(
+  groupId: string,
+  fromUserId: string,
+  toUserId: string,
+  amountCents: number,
+): Promise<ExpenseActionResult> {
+  if (!groupId || !fromUserId || !toUserId) {
+    return { error: "Settlement details are incomplete." };
+  }
+  if (fromUserId === toUserId) {
+    return { error: "Settlement requires two different people." };
+  }
+  if (!Number.isInteger(amountCents) || amountCents <= 0) {
+    return { error: "Settlement amount must be a positive integer number of cents." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { error: "You must be signed in to record a settlement." };
+  }
+
+  if (user.id !== fromUserId) {
+    return {
+      error: "Only the person paying can record this settlement (you must be the debtor).",
+    };
+  }
+
+  const membership = await verifyGroupMember(groupId, user.id);
+  if (!membership.ok) {
+    return membership;
+  }
+
+  const { data: roster, error: rosterError } = await supabase
+    .from("group_members")
+    .select("user_id, display_name")
+    .eq("group_id", groupId);
+
+  if (rosterError || !roster) {
+    return { error: rosterError?.message ?? "Could not load group members." };
+  }
+
+  const rosterIds = new Set(roster.map((row) => row.user_id));
+  if (!rosterIds.has(fromUserId) || !rosterIds.has(toUserId)) {
+    return { error: "Both people must be members of this group." };
+  }
+
+  const nameFor = (id: string) =>
+    roster.find((row) => row.user_id === id)?.display_name ?? "Member";
+
+  const description = `Settlement: ${nameFor(fromUserId)} → ${nameFor(toUserId)}`;
+
+  const { data: expense, error: expenseError } = await supabase
+    .from("expenses")
+    .insert({
+      group_id: groupId,
+      paid_by: fromUserId,
+      description,
+      amount_cents: amountCents,
+      split_type: "exact",
+    })
+    .select("id")
+    .single();
+
+  if (expenseError || !expense) {
+    return { error: expenseError?.message ?? "Could not record settlement." };
+  }
+
+  const { error: splitsError } = await supabase.from("expense_splits").insert({
+    expense_id: expense.id,
+    user_id: toUserId,
+    owed_cents: amountCents,
+  });
 
   if (splitsError) {
     await supabase.from("expenses").delete().eq("id", expense.id);

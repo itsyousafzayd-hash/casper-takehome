@@ -34,6 +34,9 @@ export function ExpenseFeed({
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   async function handleDelete(expenseId: string) {
+    if (deletingId) {
+      return;
+    }
     setError(null);
     setDeletingId(expenseId);
     const result = await deleteExpense(expenseId, groupId);
@@ -64,7 +67,10 @@ export function ExpenseFeed({
       )}
 
       {expenses.length === 0 ? (
-        <p className="mt-4 text-sm text-zinc-500">No expenses yet.</p>
+        <p className="mt-4 rounded-lg border border-dashed border-zinc-200 bg-zinc-50 px-4 py-6 text-center text-sm text-zinc-500">
+          No expenses yet. Add one above to start tracking splits — balances
+          show {formatCents(0)} until then.
+        </p>
       ) : (
         <ul className="mt-4 space-y-3">
           {expenses.map((expense) => {
